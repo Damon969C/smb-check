@@ -27,6 +27,21 @@ init_config() {
     chmod 600 "$MOUNTS_CONF" "$CONTAINERS_CONF"
 }
 
+check_dependencies() {
+    if ! command -v mount.cifs &> /dev/null; then
+        echo "⚠️ 未检测到系统底层的 cifs 挂载组件，正在尝试自动安装 cifs-utils..."
+        if command -v apt-get &> /dev/null; then
+            apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y cifs-utils
+            echo "✅ cifs-utils 自动安装成功。"
+        elif command -v yum &> /dev/null; then
+            yum install -y cifs-utils
+            echo "✅ cifs-utils 自动安装成功。"
+        else
+            echo "❌ 无法匹配到包管理器，请您手动安装 cifs-utils 依赖包。"
+        fi
+    fi
+}
+
 add_mount() {
     echo "--- 添加 SMB 挂载点 ---"
     read -p "请输入 SMB 服务器 IP 或域名: " ip
@@ -285,8 +300,8 @@ daemon_loop() {
                     fi
                 else
                     # 网络通但未挂载，尝试挂载
-                    log "Attempting to mount $remote_path to $local_dir..."
-                    if mount -t cifs -o "username=$user,password=$password,iocharset=utf8" "$remote_path" "$local_dir" &>/dev/null; then
+                    log "Attempting to mount $remote_path to $local_dir (SMB3)..."
+                    if mount -t cifs -o "username=$user,password=$password,iocharset=utf8,vers=3.0" "$remote_path" "$local_dir" &>/dev/null; then
                         log "Mount successful."
                         new_state="ONLINE"
                     else
@@ -347,6 +362,7 @@ daemon_loop() {
 # 交互式菜单入口
 # ---------------------------------------------------------
 show_menu() {
+    check_dependencies
     init_config
     while true; do
         echo "==================================="
